@@ -236,6 +236,7 @@ class Relay:
         self._chord_nudge = [0, 0]
         self._interrupted = False
         self._pulling = {}
+        self._hold = {}
         self._pulse_until = 0.0
         self.last_seen = time.monotonic()
 
@@ -405,22 +406,66 @@ class Relay:
     # the finger wobbles on the way down.
     PULL_MARK, PULL_CLEAR = 140, 40
 
-    def _note_pulls(self, reading):
-        """Tell the trigger relay which triggers are held, and log each pull.
+    # A hold shorter than this is a tap, and its spread says nothing.
+    HOLD_MIN_FRAMES = 30
 
-        The held state is not for the log: it keeps an effect from being
-        swapped under a finger mid-pull. See HOLD_DEFER_MAX_S.
+    def _hold_report(self, side, bins, frames, seconds):
+        """Where the finger actually sat, in the DualSense's own ten zones.
+
+        A PULL line says what was on the trigger when it went down; it says
+        nothing about where the finger RIDES while it is held, which is the
+        question an automatic weapon raises -- its effects are re-armed
+        several times a second under a finger that never comes back up.
+
+        Reported in zones, not counts, because that is the unit a game asks
+        in: an effect spanning zones 2-6 is resistance over the same stretch
+        this line measures.
         """
+        zones = [0] * 10
+        for value, count in enumerate(bins):
+            zones[min(9, value * 10 // 256)] += count
+
+        def percentile(fraction):
+            target, seen = frames * fraction, 0
+            for value, count in enumerate(bins):
+                seen += count
+                if seen >= target:
+                    return value
+            return 255
+
+        spread = " ".join("%d:%d" % (z, round(100.0 * n / frames))
+                          for z, n in enumerate(zones) if n)
+        low, mid, high = (percentile(0.1), percentile(0.5), percentile(0.9))
+        print("HOLD %s %.1fs, %d frames, median %d (%d%%), 10-90%% %d-%d "
+              "(%d-%d%%), zone time%%: %s"
+              % (side, seconds, frames, mid, round(mid / 2.55), low, high,
+                 round(low / 2.55), round(high / 2.55), spread))
+
+    def _note_pulls(self, reading):
+        """Log each pull, and where the finger sat for the whole of it."""
         if self.triggers is None:
             return
         if not self.verbose:
             return
+        now = time.monotonic()
         for side, value in (("left", reading.l2), ("right", reading.r2)):
             if value >= self.PULL_MARK and not self._pulling.get(side):
                 self._pulling[side] = True
                 self.triggers.note_pull(side, value)
             elif value <= self.PULL_CLEAR:
                 self._pulling[side] = False
+            held = self._hold.get(side)
+            if value > self.PULL_CLEAR:
+                if held is None:
+                    held = self._hold[side] = {"bins": [0] * 256,
+                                               "n": 0, "t0": now}
+                held["bins"][value] += 1
+                held["n"] += 1
+            elif held is not None:
+                del self._hold[side]
+                if held["n"] >= self.HOLD_MIN_FRAMES:
+                    self._hold_report(side, held["bins"], held["n"],
+                                      now - held["t0"])
 
     def apply(self, reading):
         """Turn one decoded frame into the outgoing report."""

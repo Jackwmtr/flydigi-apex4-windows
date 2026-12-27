@@ -729,11 +729,38 @@ finger sits, while the old narrow break sat at 0–20%, above it and therefore
 invisible. A fresh band arriving under a finger already inside it is pushed
 through rather than broken.
 
-That is a hypothesis, not a measurement. It is consistent with the first
-report from a game — "неплотно, сильнее продавливается и не так отзывчиво",
-with the reporter's own "но это неточно" — and it predicts something
-checkable: that the analogue axis during sustained fire sits inside 21–60%.
-`trigger_weapon_span: false` restores the narrow break for the comparison.
+That was a hypothesis when it was written, prompted by the first report from
+a game — "неплотно, сильнее продавливается и не так отзывчиво", hedged by the
+reporter's own "но это неточно". It predicted something checkable: that the
+axis during sustained fire sits inside 21–60%. So it was checked.
+
+With `verbose` on the relay now prints a **HOLD** line each time a trigger
+comes back up, giving where the finger sat for the whole of that hold — in
+the DualSense's own ten zones, the unit a game asks in. Over 14 holds and
+about 4 900 frames of real firing:
+
+| band | where it is | share of firing time the finger spent in it |
+|---|---|---|
+| the narrow break (`trigger_weapon_span: false`) | zones 0–1, 0–20% | **0%** |
+| the span (default) | zones 2–6, 21–60% | **31%**, up to 66% on short holds |
+
+Both halves hold. The old narrow break sat where a firing finger never goes —
+not one frame in zone 0 across the whole capture — so it could not have been
+felt during fire at all. The span covers a third of it, and the game re-armed
+it 28 times in that session: each re-arm drops a fresh 68 of resistance under
+a finger already inside the band, which is pushed through rather than broken.
+
+The rattle is not displaced by any of this, which was the other suspicion:
+writes came out as 28 breaks to 15 rattles, 35% — against 38.5% measured for
+`general` and 40% for `flydigi` earlier, the same within the noise of a
+sample this size.
+
+For contrast, the left trigger under a held aim has a median of exactly 100%
+and spends 96–97% of its time in zone 9. The top of its travel is unused.
+
+So the span is right for a pistol, which fires from a released trigger, and
+in the way for an automatic, which does not. The game sends the same `0x25`
+for both. `trigger_weapon_span: false` restores the narrow break.
 
 No translated force reaches 255 at all (`FORCE_MAX`): at 255 the finger
 cannot pass, so nothing of the effect can be felt except the wall. Mode 4 is
