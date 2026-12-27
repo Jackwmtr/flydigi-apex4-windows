@@ -720,14 +720,18 @@ The fourth was chosen over the first by feel, in a direct A/B.
 **That A/B was a pistol, and a pistol is the easy case.** It fires from a
 released trigger, so the band is crossed once, cleanly, and the break is the
 whole sensation. An automatic is a different problem: it holds the trigger
-down and alternates `0x26`, the pad's rattle, with `0x25`, re-arming the break
-several times a second. The rattle is untouched by any of this — `0x26` goes
+down and alternates `0x26`, the pad's rattle, with `0x25`, the break, several
+times a second. The rattle is untouched by any of this — `0x26` goes
 through Flydigi's table under both translations and comes out identical. What
-changed is the other half, and it changed in the worst place for a held
-trigger: the span covers 21–60% of the pull, which is about where a firing
-finger sits, while the old narrow break sat at 0–20%, above it and therefore
-invisible. A fresh band arriving under a finger already inside it is pushed
-through rather than broken.
+changed is the other half, and it changed in the worst place: the span makes
+the finger push through resistance across 21–60% of the pull before anything
+gives way, where the old narrow break let go at 20% and left the rest free.
+
+(An earlier draft here guessed that the band was being re-armed *under* a
+finger already inside it. Logging the pull at each effect's arrival showed
+otherwise — the game arms the break while the trigger is up — and that guess
+is what the `held` detector below was built on, and what refuted it. The
+observable effect is the same either way: a long band to shove through.)
 
 That was a hypothesis when it was written, prompted by the first report from
 a game — "неплотно, сильнее продавливается и не так отзывчиво", hedged by the
@@ -859,16 +863,32 @@ rest. `trigger_automatic_detect` chooses which signal is used:
 | | asks | standing miss |
 |---|---|---|
 | `rattle` (default) | the game — a `0x26` within six seconds | the **first** break of a burst, which arrives before that burst's first rattle |
-| `held` | the finger — the pull at or past `HELD_AT`, a quarter of travel | a single shot whose effect lands while the finger is still down from the shot before |
-| `both` | either of the two | neither standing miss survives, but either one's false positive does |
+| `held` | the finger — the pull at or past `HELD_AT`, a quarter of travel | **refuted below** |
+| `both` | either of the two | — |
 
-The two fail in opposite directions, which is the whole point of having both.
-`rattle` cannot see the start of a burst; `held` can. `held` cannot tell a
-deliberate single shot from a finger that has not come up yet; `rattle` can.
+**`held` was tried and it does not work here.** The reasoning was that a game
+re-arms its break under a held finger during sustained fire. The game does
+not. It swaps the two effects *around* the pull: the rattle goes out as the
+trigger goes down, the break as it comes back up. Captured with the pull
+logged at each effect's arrival:
 
-`HELD_AT` is set at a quarter of the pull, well below where a firing finger
-lives — measured over real bursts, the 10th percentile of the pull sat at
-42–61% of travel, and between taps the trigger returns under 16%.
+| effect | arrivals | at 0–1% of pull | median pull on arrival |
+|---|---|---|---|
+| `0x26` rattle | 15 | 0 | **100%** |
+| `0x25` break | 38 | 30 | **0%** |
+
+So the detector stayed silent for 33 of 38 breaks and they got the span,
+which is "span everywhere" by another name — and it measured worst of all
+three arrangements: 71% of firing time bottomed out, median pull 92%, where
+`rattle` gives 32% and 70%.
+
+It is kept, switchable and off, because that is one game's habit and another
+may genuinely re-arm mid-burst. It should not become a default without a
+capture that shows breaks arriving on a held trigger.
+
+`HELD_AT` is a quarter of the pull, well below where a firing finger lives —
+over real bursts the 10th percentile sat at 42–61% of travel, and between
+taps the trigger returns under 16%.
 
 The pull is now fed to the translation on every frame regardless of
 verbosity, since it decides which break a weapon effect becomes; a relay that
@@ -1097,11 +1117,12 @@ one other project that claims the Apex 4; it publishes no protocol notes.
   still an argument. `trigger_automatic_narrow: false` and
   `trigger_weapon_span: false` are the ways out, and
   `trigger_translation: "flydigi"` drops the whole general translation.
-- **`trigger_automatic_detect: "held"` and `"both"` are not played yet.**
-  The code and its checks are there and the reasoning is in the section
-  above, but only `rattle` has been judged in a game. `held` is the one that
-  owes nothing to a game's choice of effects, so if it holds up it is the
-  better default.
+- **`trigger_automatic_detect: "held"` is kept although it was refuted.**
+  Measured in the game above, it fires on 5 breaks of 38 and the rest get
+  the span, which is the worst of the three arrangements. It stays off and
+  switchable only because its premise — a game re-arming its break under a
+  held finger — could be true of some other title. `"both"` has not been
+  played at all; on the measured traffic it behaves as `rattle` does.
 - **Gyro axis signs** are settled on this machine (`-yaw,-pitch`, confirmed in
   a game, not on a test page) but they are one pad's. Check them once with
   `tools\aim-test.py` before trusting them on another.

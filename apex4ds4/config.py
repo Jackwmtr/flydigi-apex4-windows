@@ -354,14 +354,17 @@ DEFAULTS = {
     #
     #   held    Ask the FINGER, and assume nothing about the game: a break
     #           arriving on a trigger that is already down is a re-arm
-    #           during sustained fire, because that is what sustained fire
-    #           is. Catches the first break of a burst, which `rattle`
-    #           cannot. Its own risk is the opposite one: a single shot
-    #           whose effect lands while the finger is still down from the
-    #           shot before. See HELD_AT in triggers.py.
+    #           during sustained fire. TRIED AND REFUTED in the one game
+    #           measured, which does not re-arm under a held finger -- it
+    #           sends the rattle as the trigger goes down and the break as
+    #           it comes back up, so 30 of its 38 breaks arrived at 0-1% of
+    #           the pull. The detector fired 5 times, the rest got the span,
+    #           and the result was the worst measured: 71% of firing time
+    #           bottomed out against 32% under `rattle`. Kept because that
+    #           is one game's habit; do not make it a default without a
+    #           capture showing breaks on a held trigger.
     #
-    #   both    Either signal is enough. Neither standing miss survives it,
-    #           and the cost is that either one's false positive does.
+    #   both    Either signal is enough: `rattle` plus whatever `held` adds.
     #
     # Turn `verbose` on and read the "trigger at NN%" on each effect line to
     # see what the finger was doing when a break arrived; that is the

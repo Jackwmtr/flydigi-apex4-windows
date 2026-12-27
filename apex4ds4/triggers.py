@@ -217,18 +217,26 @@ DS5_EFFECT_VIBRATION = 0x26
 # rattles. Pistol fire in the same capture sat 10 and 19 s clear of one.
 AUTOMATIC_WINDOW_S = 6.0
 
-# The other way to tell a burst from a single shot, and the one that does not
-# depend on a game's choice of effects at all: ask the FINGER. A 0x25 that
-# arrives while the trigger is already down is a re-arm during sustained
-# fire; one that arrives on a released trigger is a weapon being readied or
-# a shot about to be taken from rest.
+# The other way to tell a burst from a single shot: ask the FINGER. A 0x25
+# arriving while the trigger is already down would be a re-arm during
+# sustained fire; one arriving on a released trigger a shot taken from rest.
 #
-# The line is set low on purpose. Measured over real bursts, the 10th
-# percentile of the pull sat at 42-61% of travel, so a finger that is firing
-# is far above this; between taps the trigger comes back under 16%, which is
-# where PULL_CLEAR sits. Anything in between is a finger on its way somewhere
-# and is counted as held, because a re-arm mid-pull is the case the span
-# handles worst.
+# MEASURED AND REFUTED, in the one game tested. The reasoning assumed the
+# game re-arms its break under a held finger. It does not: it swaps the two
+# effects AROUND the pull, sending the rattle as the trigger goes down and
+# the break as it comes back up.
+#
+#     effect   arrivals   at 0-1% of pull   median pull on arrival
+#     0x26           15                 0                    100%
+#     0x25           38                30                      0%
+#
+# So the detector almost never fires -- 5 breaks of 38 -- and the rest get
+# the span, which is the arrangement that measured worst of all: 71% of
+# firing time bottomed out against 32% under the rattle rule.
+#
+# Kept, switchable and off, because that is one game's habit and another may
+# genuinely re-arm mid-burst. Not a default, and not to be made one without
+# a capture that shows breaks arriving on a held trigger.
 HELD_AT = 64                   # of 255, a quarter of the pull
 
 
@@ -621,13 +629,13 @@ class TriggerRelay:
         It keys on Sony's own machine-gun effect rather than on one title's
         byte patterns, but it still assumes the game uses it.
 
-        `held` asks the FINGER, and assumes nothing about the game: a break
-        arriving on a trigger that is already down is a re-arm mid-burst,
-        because that is what sustained fire IS. See HELD_AT.
+        `held` asks the FINGER and assumes nothing about the game, which
+        would make it the better rule if its premise held. It does not, in
+        the game measured: see HELD_AT. Off by default for that reason.
 
-        `both` takes either signal. It cannot miss the first break of a
-        burst, which `rattle` always does, and it cannot be fooled by a
-        pistol shot taken from rest, which `held` cannot see.
+        `both` takes either signal, so it is the rattle rule plus whatever
+        `held` adds -- in that game, five breaks out of thirty-eight that
+        arrived mid-pull.
         """
         how = self.automatic_detect
         by_rattle = by_held = False

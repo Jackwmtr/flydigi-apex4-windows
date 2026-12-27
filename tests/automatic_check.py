@@ -116,23 +116,39 @@ check("`held` ignores the rattle entirely",
              automatic_detect="held")[0], SPAN)
 
 print("\n== where the two detectors disagree ==")
-# The first break of a burst: no rattle yet, but the finger is already down.
-check("rattle misses the first break of a burst",
+# A break that genuinely arrives mid-pull, with no rattle before it. This is
+# the case `held` exists for -- and the case the measured game never
+# produced, which is why `held` is not the default. See HELD_AT.
+check("a break arriving mid-pull is invisible to rattle",
       replay([(0, 0x25, GUN, 220)], automatic_detect="rattle")[0], SPAN)
-check("held catches it",
+check("held sees it",
       replay([(0, 0x25, GUN, 220)], automatic_detect="held")[0], NARROW)
 # A pistol shot soon after a burst: rattle is stale-but-recent, finger is up.
 check("rattle misses a pistol shot 5 s after a burst",
       replay([(0, 0x26, RATTLE), (5, 0x25, PISTOL, 0)],
              automatic_detect="rattle")[0], NARROW)
-check("held catches that too",
+check("held gets that one right",
       replay([(0, 0x26, RATTLE), (5, 0x25, PISTOL, 0)],
              automatic_detect="held")[0], SPAN)
-check("both takes either signal: first break of a burst",
+check("both takes either signal: the mid-pull break",
       replay([(0, 0x25, GUN, 220)], automatic_detect="both")[0], NARROW)
 check("both keeps the rattle's reach when the finger is up",
       replay([(0, 0x26, RATTLE), (2, 0x25, GUN, 0)],
              automatic_detect="both")[0], NARROW)
+
+print("\n== what the measured game actually does, and what held makes of it ==")
+# Captured with verbose on: the rattle arrives as the trigger goes DOWN and
+# the break as it comes back UP. 30 of 38 breaks arrived at 0-1% of the pull.
+# So `held` stays silent and the span goes out, which measured worst of all.
+BURSTS = [(0, 0x26, RATTLE, 255), (1, 0x25, GUN, 0),
+          (3, 0x26, RATTLE, 255), (4, 0x25, GUN, 0),
+          (6, 0x26, RATTLE, 255), (7, 0x25, GUN, 2)]
+check("held gives the span to every break of it",
+      replay(BURSTS, automatic_detect="held"), [SPAN, SPAN, SPAN])
+check("rattle gives the narrow break to every one",
+      replay(BURSTS, automatic_detect="rattle"), [NARROW, NARROW, NARROW])
+check("so does both",
+      replay(BURSTS, automatic_detect="both"), [NARROW, NARROW, NARROW])
 
 print("\n== the settings still reach it ==")
 check("automatic_narrow off -> every break keeps the span",
