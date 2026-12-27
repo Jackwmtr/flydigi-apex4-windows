@@ -807,6 +807,56 @@ The strength byte also differed — `02` for the automatic, `01` for the pistol
 — but that is one weapon each and could be nothing more than two guns with
 different recoil, so it is not used.
 
+**Checked in the game afterwards**, verdict "теперь плотно", and the capture
+shows why. Thirteen breaks, ten classified as intended:
+
+```
+auto     -> span      a miss: first break of the burst, no rattle yet
+auto     -> narrow    x5
+pistol   -> narrow    a miss: the rattle was 5 s old, the window still open
+pistol   -> span
+auto     -> span      a miss: first break of the second burst
+auto     -> narrow    x4
+```
+
+The HOLD numbers came out at 32% bottomed and a median of 70% — the same as
+with the span off everywhere, and half the 54% / 91% the span alone produced.
+The automatic got what it wanted while the pistol kept its span.
+
+Two of the three misses are the known first-of-burst case. The third is new
+and is the window's price: a pistol shot fired within six seconds of a burst
+is still taken for automatic. Worth knowing; both outcomes are a working
+break, so it costs the better of two rather than breaking anything.
+
+Every automatic break in this second capture arrived within **2** seconds of
+a rattle, so a 4-second window would have classified all thirteen correctly.
+The six comes from the first capture, which had one five-second gap. Tuning
+it on two captures of one game would be fitting noise, so it stands at six.
+
+#### How far this generalises
+
+It is a guess about **games**, in the same class as `trigger_narrow_from_start`,
+and it has been tried on one. What argues for it is that it does not key on
+one game's byte patterns but on how the DualSense itself is meant to be
+used: `0x26` is Sony's own machine-gun effect, so any game that builds an
+automatic the intended way lands in the rule.
+
+What it costs when it is wrong is small by construction. A game that drives
+something else with `0x26` on the same trigger, or an automatic that sends no
+rattle at all, gets the *other* break — and both breaks were judged workable
+by hand before either became a default. It touches `general` only, effect
+`0x25` only, mode 3 only; the `flydigi` table, `0x21`, `0x26` and everything
+else never see it, and one line turns it off.
+
+A strictly more general rule is possible and has not been tried: decide from
+the **finger** rather than from the game. A `0x25` arriving while the trigger
+is already held is a burst; one arriving while it is released is a single
+shot. That is the physical distinction itself, with no dependence on a game's
+choice of effects. The held state is already tracked for the HOLD lines. Note
+that an earlier use of held state — deferring writes under a finger — had to
+be removed because it froze an automatic's rattle; choosing parameters from
+it defers nothing and does not repeat that mistake.
+
 No translated force reaches 255 at all (`FORCE_MAX`): at 255 the finger
 cannot pass, so nothing of the effect can be felt except the wall. Mode 4 is
 the mode for a hard stop, and a game that wants one asks for it.
@@ -1016,12 +1066,16 @@ one other project that claims the Apex 4; it publishes no protocol notes.
 
 ## Still open
 
-- **The new `0x25` span is bench-measured, not game-measured.** The four
-  breaks above were judged on the pad in the hand; the one that won has not
-  yet been fired at anything. If a gun turns out to feel slow to break in a
-  game, the nearest fallbacks are `trigger_translation: "flydigi"`, whose own
-  answer breaks at 35%, and `trigger_weapon_mode: "race"`, which drops the
-  break entirely and leaves resistance from the start zone.
+- **The `0x25` rules rest on one game.** The span, the narrow break and the
+  rattle that chooses between them were all measured in play, but in play of
+  a single title. The rule is built on Sony's own use of `0x26` rather than
+  on that game's byte patterns, which is the argument that it travels; it is
+  still an argument. `trigger_automatic_narrow: false` and
+  `trigger_weapon_span: false` are the ways out, and
+  `trigger_translation: "flydigi"` drops the whole general translation.
+- **Deciding from the finger instead of the game** would be more general
+  than the rattle rule and has not been tried: a `0x25` arriving on a held
+  trigger is a burst, one arriving on a released trigger is a single shot.
 - **Gyro axis signs** are settled on this machine (`-yaw,-pitch`, confirmed in
   a game, not on a test page) but they are one pad's. Check them once with
   `tools\aim-test.py` before trusting them on another.
