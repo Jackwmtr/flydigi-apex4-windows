@@ -203,6 +203,20 @@ DS5_EFFECT_FEEDBACK = 0x21     # resistance across a band of the pull
 DS5_EFFECT_WEAPON = 0x25       # resistance that gives way at a point
 GENERAL_TYPES = (DS5_EFFECT_FEEDBACK, DS5_EFFECT_WEAPON)
 
+# The rattle. Not translated here -- Flydigi's table has it, and sends it to
+# the pad's own mode 2 -- but it is watched, because its presence is the only
+# thing in a game's traffic that tells an automatic weapon from a pistol.
+DS5_EFFECT_VIBRATION = 0x26
+# How long a rattle marks its side as automatic. Measured in one game: while
+# an automatic is in hand the game interleaves 0x26 with 0x25 every 3-5 s,
+# and six of its eight breaks fell within 5 s of a rattle. The two that did
+# not were the first of a burst, before any rattle had been sent -- those get
+# the span and are corrected by the next one.
+#
+# The gap to the nearest rattle is what matters, not the gap between
+# rattles. Pistol fire in the same capture sat 10 and 19 s clear of one.
+AUTOMATIC_WINDOW_S = 6.0
+
 
 class TriggerEffect:
     """One side's requested effect, as the DualSense describes it."""
@@ -517,7 +531,8 @@ class TriggerRelay:
                  force_gain=FORCE_GAIN,
                  weapon_mode=legacy.TRIGGER_MODE_RECOIL,
                  narrow_break=False, left_gain=1.0, general_left=None,
-                 narrow_from_start=False, weapon_span=True):
+                 narrow_from_start=False, weapon_span=True,
+                 automatic_narrow=True):
         self.verbose = verbose
         self.writer = writer
         self.param_interval = param_interval
@@ -526,6 +541,8 @@ class TriggerRelay:
         self.narrow_break = narrow_break
         self.narrow_from_start = narrow_from_start
         self.weapon_span = weapon_span
+        self.automatic_narrow = automatic_narrow
+        self.rattle_at = {}   # side -> when a 0x26 last arrived there
         self.left_gain = left_gain
         # Read 0x21 and 0x25 out of the DualSense's own fields rather than
         # letting Flydigi's pattern table guess at them. Switchable because
@@ -574,6 +591,31 @@ class TriggerRelay:
             return False
         return True
 
+    def _span_for(self, side):
+        """Should a 0x25 on this side be given the game's whole band?
+
+        Not if an automatic weapon is in hand. A pistol fires from a released
+        trigger and crosses the band once, so the span is right for it and
+        was chosen by feel. An automatic holds the trigger down and re-arms
+        its 0x25 several times a second, and the band then sits under a
+        finger already inside it: measured over real fire, the span had the
+        trigger bottomed out 54% of the time against 32% without it, and the
+        median pull sat at 91% against 74%. It was pushing the finger to the
+        floor, which is what "сильнее продавливается" described.
+
+        A game sends the SAME 0x25 for both, so the weapon cannot be read off
+        that effect. What does tell them apart is the rattle beside it: an
+        automatic interleaves 0x26, a pistol never does. See AUTOMATIC_WINDOW_S.
+        """
+        if not self.weapon_span:
+            return False
+        if not self.automatic_narrow:
+            return True
+        last = self.rattle_at.get(side)
+        if last is None:
+            return True
+        return (time.monotonic() - last) > AUTOMATIC_WINDOW_S
+
     def handle(self, effects, left_motor=0):
         """Take in the effects of one DualSense output report; pump() sends."""
         for effect in effects:
@@ -581,6 +623,8 @@ class TriggerRelay:
             if self.seen.get(effect.side) == key:
                 continue
             self.seen[effect.side] = key
+            if effect.type == DS5_EFFECT_VIBRATION:
+                self.rattle_at[effect.side] = time.monotonic()
             if effect.type == DS5_EFFECT_NONE:
                 mapped = (legacy.TRIGGER_MODE_NORMAL, [0] * 5)
             else:
@@ -593,7 +637,7 @@ class TriggerRelay:
                                                self.weapon_mode,
                                                self.narrow_break,
                                                self.narrow_from_start,
-                                               self.weapon_span)
+                                               self._span_for(effect.side))
                 if mapped is None:
                     mapped = translate_ds5(effect.side, effect.type,
                                            effect.params, left_motor)

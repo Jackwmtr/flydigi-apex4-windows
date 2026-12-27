@@ -290,7 +290,7 @@ by hand. Flags override it, so anything can be tried without editing.
 | `adaptive_triggers` | `ds5` only; translate the game's trigger effects onto the pad |
 | `trigger_translation` | `general` (default) reads the DualSense's own fields for effects 0x21 and 0x25; `flydigi` uses only their pattern table. See below |
 | `trigger_translation_left`, `trigger_left_gain` | the same choice, and a strength multiplier, for the left trigger alone; see below |
-| `trigger_weapon_mode`, `trigger_narrow_break`, `trigger_narrow_from_start`, `trigger_weapon_span` | four readings of a game's intent that can be switched over either table; see below |
+| `trigger_weapon_mode`, `trigger_narrow_break`, `trigger_narrow_from_start`, `trigger_weapon_span`, `trigger_automatic_narrow` | five readings of a game's intent that can be switched over either table; see below |
 | `trigger_param_interval_s` | how long an effect holds before a parameter change is sent on; see below |
 | `ds4_gyro_lsb_per_deg_s` | `ds4` backend only; see the note above |
 | `gyro_aim` | `off`, `stick` or `mouse` — aim with the gyroscope without Steam Input; see below |
@@ -759,8 +759,53 @@ For contrast, the left trigger under a held aim has a median of exactly 100%
 and spends 96–97% of its time in zone 9. The top of its travel is unused.
 
 So the span is right for a pistol, which fires from a released trigger, and
-in the way for an automatic, which does not. The game sends the same `0x25`
-for both. `trigger_weapon_span: false` restores the narrow break.
+in the way for an automatic, which does not.
+
+Turning the span off was then tried in the same game, and the verdict matched
+the numbers from the other side: "автомат плотнее, как в flydigi. пистолет
+норм в целом, хоть и не такой крутой как в предыдущем варианте." The two
+weapons want opposite things.
+
+| | span on | span off |
+|---|---|---|
+| time in zones 2–6 | 31% | 41% |
+| **time bottomed out** (zone 9) | **54%** | **32%** |
+| **median pull** | **91%** | **74%** |
+
+The span was pushing the finger to the floor: with it, the trigger spent over
+half of all firing time jammed at the bottom. The left trigger did not move
+between the two captures — 93% against 96% bottomed, median 99% against 100%
+— which is the control that says the difference is the setting and not a
+different evening's trigger finger.
+
+#### Telling an automatic from a pistol
+
+A game sends the **same** `0x25` for both, so the effect cannot say which is
+in hand. What can is the rattle beside it: an automatic interleaves `0x26`
+with its break every 3–5 seconds, and a pistol never sends one. From the
+capture, right trigger, seconds from the first break:
+
+```
+ 0  0x25 44 00 02      automatic: a break
+ 4  0x26 ff 03 ...       ... and a rattle, interleaved
+ 6  0x25 44 00 02
+ 9  0x26 ff 03 ...
+...
+23  0x25 44 00 01      pistol: breaks only, no rattle within 19 s
+32  0x25 44 00 01
+34  0x25 44 00 02      automatic again, rattle again
+```
+
+So `trigger_automatic_narrow` (on by default) gives the narrow break to a
+`0x25` within six seconds of a rattle on the same side, and the span to every
+other one. Six of the eight automatic breaks in that capture are caught; the
+two misses are the first of each burst, which arrive before the burst's first
+rattle and are corrected by the next break. `tests/automatic_check.py`
+replays the whole captured sequence and asserts exactly that split.
+
+The strength byte also differed — `02` for the automatic, `01` for the pistol
+— but that is one weapon each and could be nothing more than two guns with
+different recoil, so it is not used.
 
 No translated force reaches 255 at all (`FORCE_MAX`): at 255 the finger
 cannot pass, so nothing of the effect can be felt except the wall. Mode 4 is
@@ -774,17 +819,19 @@ as *value minus one*, so a stored `0` is force level **1 of 8** — the lightest
 it can ask for, not nothing. The old helper read the raw value as the level
 and turned a stored 0 into 3 of 255.
 
-### Three corrections you can switch over the table
+### Four corrections you can switch over the table
 
 Each is a guess about a particular **game** rather than a fact about the pad,
 and each leaves the rest of Flydigi's table alone. The first two are off by
-default; the third is on, and the row below is what turning it off does.
+default; the last two are on, and their rows below are what turning them off
+does.
 
 | setting | what it does |
 |---|---|
 | `trigger_weapon_mode: "race"` | a wide `0x25` becomes plain resistance instead of a break — for a game that drives a throttle or a brake with the weapon effect |
 | `trigger_narrow_break: true` | a one- or two-zone `0x21` becomes a break instead of Flydigi's `race [1, 1]`, light resistance from the start of the pull |
-| `trigger_weapon_span: false` | a `0x25` breaks at its **start** zone and its end zone is ignored — the behaviour before the band was measured, and the first thing to try if an automatic weapon reads mushy |
+| `trigger_weapon_span: false` | a `0x25` breaks at its **start** zone and its end zone is ignored — the behaviour before the band was measured, and what an automatic weapon wants |
+| `trigger_automatic_narrow: false` | stop telling an automatic from a pistol by the rattle beside its break, and give every `0x25` the span |
 
 ### The left trigger, where the table throws the mask away
 

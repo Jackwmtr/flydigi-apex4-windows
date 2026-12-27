@@ -314,6 +314,33 @@ DEFAULTS = {
     # reads as mushy or slow to respond, turn this off and compare.
     "trigger_weapon_span": True,
 
+    # `general` only, and only while trigger_weapon_span is on. Give the span
+    # to a PISTOL and the narrow break to an AUTOMATIC, instead of one or the
+    # other to both.
+    #
+    # The two want opposite things, and it is measured rather than argued. A
+    # pistol fires from a released trigger: it crosses the band once and the
+    # span was preferred by feel. An automatic holds the trigger down and
+    # re-arms its 0x25 several times a second, so the band lands under a
+    # finger that is already inside it. Over real fire, with the span on, the
+    # trigger was bottomed out 54% of the time and the median pull sat at
+    # 91%; with it off, 32% and 74%. The left trigger did not move between
+    # the two captures, which is the control. "Автомат плотнее" without it.
+    #
+    # A game sends the same 0x25 for both weapons, so the effect itself
+    # cannot say which is in hand. The rattle beside it can: an automatic
+    # interleaves 0x26 with its 0x25 every 3-5 seconds, a pistol never sends
+    # one. So a 0x25 within AUTOMATIC_WINDOW_S of a rattle on the same side
+    # is taken for an automatic.
+    #
+    # The first break of a burst arrives before the burst's first rattle and
+    # so gets the span; the next one corrects it. Six of eight automatic
+    # breaks in the measured capture were caught.
+    #
+    # A guess about GAMES, like trigger_narrow_break and
+    # trigger_narrow_from_start. Turn it off to give every 0x25 the span.
+    "trigger_automatic_narrow": True,
+
     # Multiplies the strength of LEFT trigger effects only, whatever the
     # translation produced. A trim, not a fix: measured on the pad, Flydigi's
     # left strengths ARE told apart from one another -- 2 reads weak and 32
