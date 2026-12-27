@@ -442,9 +442,17 @@ class Relay:
                  round(low / 2.55), round(high / 2.55), spread))
 
     def _note_pulls(self, reading):
-        """Log each pull, and where the finger sat for the whole of it."""
+        """Feed the trigger relay the live pull, and log each hold.
+
+        The pull itself goes through whatever the verbosity: the `held`
+        detector decides which break a weapon effect becomes, so a relay
+        that only knew the axis in verbose mode would behave differently
+        when watched. Only the logging below is verbose-only.
+        """
         if self.triggers is None:
             return
+        self.triggers.note_axis("left", reading.l2)
+        self.triggers.note_axis("right", reading.r2)
         if not self.verbose:
             return
         now = time.monotonic()
@@ -684,6 +692,11 @@ class Relay:
             if weapon not in ("recoil", "race"):
                 raise SystemExit("unknown trigger_weapon_mode %r (expected "
                                  "recoil or race)" % weapon)
+            detect = str(self.settings.get("trigger_automatic_detect",
+                                           "rattle")).lower()
+            if detect not in ("rattle", "held", "both"):
+                raise SystemExit("unknown trigger_automatic_detect %r "
+                                 "(expected rattle, held or both)" % detect)
             self.triggers = triggers_mod.TriggerRelay(
                 verbose=self.verbose, writer=self.writer,
                 general=(how == "general"),
@@ -700,6 +713,7 @@ class Relay:
                                                    True)),
                 automatic_narrow=bool(self.settings.get(
                     "trigger_automatic_narrow", True)),
+                automatic_detect=detect,
                 left_gain=float(self.settings.get("trigger_left_gain", 1.0)),
                 param_interval=float(self.settings.get(
                     "trigger_param_interval_s",

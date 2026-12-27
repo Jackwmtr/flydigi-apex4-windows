@@ -47,11 +47,18 @@ T.time.monotonic = clock            # the relay reads the clock through this
 
 
 def replay(script, **kwargs):
-    """Run (seconds, type, params) through a relay; return the modes sent."""
+    """Run a script through a relay and return the break params it sent.
+
+    A step is (seconds, type, params) or (seconds, type, params, axis),
+    where axis is where the finger was when the effect arrived. Without
+    one the trigger is taken to be at rest.
+    """
     relay = T.TriggerRelay(**kwargs)
     out = []
-    for at, type_, params in script:
+    for step in script:
+        at, type_, params = step[0], step[1], step[2]
         clock.now = 1000.0 + at
+        relay.note_axis("right", step[3] if len(step) > 3 else 0)
         relay.handle([T.TriggerEffect("right", type_, params)])
         if type_ == 0x25:
             out.append(list(relay.wanted["right"][1][6:11]))
@@ -92,6 +99,40 @@ clock.now = 2000.0
 relay.handle([T.TriggerEffect("left", 0x26, RATTLE)])
 check("the left rattle leaves the right alone", relay._span_for("right"), True)
 check("and marks the left", relay._span_for("left"), False)
+
+print("\n== `held`: ask the finger, not the game ==")
+# No rattle anywhere in these: the game says nothing, the finger says it all.
+check("a break on a trigger already down is a burst",
+      replay([(0, 0x25, GUN, 200)], automatic_detect="held")[0], NARROW)
+check("a break on a released trigger is a single shot",
+      replay([(0, 0x25, GUN, 0)], automatic_detect="held")[0], SPAN)
+check("the line is a quarter of the pull", T.HELD_AT, 64)
+check("just under it is still a single shot",
+      replay([(0, 0x25, GUN, 63)], automatic_detect="held")[0], SPAN)
+check("just over it is a burst",
+      replay([(0, 0x25, GUN, 64)], automatic_detect="held")[0], NARROW)
+check("`held` ignores the rattle entirely",
+      replay([(0, 0x26, RATTLE), (1, 0x25, GUN, 0)],
+             automatic_detect="held")[0], SPAN)
+
+print("\n== where the two detectors disagree ==")
+# The first break of a burst: no rattle yet, but the finger is already down.
+check("rattle misses the first break of a burst",
+      replay([(0, 0x25, GUN, 220)], automatic_detect="rattle")[0], SPAN)
+check("held catches it",
+      replay([(0, 0x25, GUN, 220)], automatic_detect="held")[0], NARROW)
+# A pistol shot soon after a burst: rattle is stale-but-recent, finger is up.
+check("rattle misses a pistol shot 5 s after a burst",
+      replay([(0, 0x26, RATTLE), (5, 0x25, PISTOL, 0)],
+             automatic_detect="rattle")[0], NARROW)
+check("held catches that too",
+      replay([(0, 0x26, RATTLE), (5, 0x25, PISTOL, 0)],
+             automatic_detect="held")[0], SPAN)
+check("both takes either signal: first break of a burst",
+      replay([(0, 0x25, GUN, 220)], automatic_detect="both")[0], NARROW)
+check("both keeps the rattle's reach when the finger is up",
+      replay([(0, 0x26, RATTLE), (2, 0x25, GUN, 0)],
+             automatic_detect="both")[0], NARROW)
 
 print("\n== the settings still reach it ==")
 check("automatic_narrow off -> every break keeps the span",

@@ -217,6 +217,20 @@ DS5_EFFECT_VIBRATION = 0x26
 # rattles. Pistol fire in the same capture sat 10 and 19 s clear of one.
 AUTOMATIC_WINDOW_S = 6.0
 
+# The other way to tell a burst from a single shot, and the one that does not
+# depend on a game's choice of effects at all: ask the FINGER. A 0x25 that
+# arrives while the trigger is already down is a re-arm during sustained
+# fire; one that arrives on a released trigger is a weapon being readied or
+# a shot about to be taken from rest.
+#
+# The line is set low on purpose. Measured over real bursts, the 10th
+# percentile of the pull sat at 42-61% of travel, so a finger that is firing
+# is far above this; between taps the trigger comes back under 16%, which is
+# where PULL_CLEAR sits. Anything in between is a finger on its way somewhere
+# and is counted as held, because a re-arm mid-pull is the case the span
+# handles worst.
+HELD_AT = 64                   # of 255, a quarter of the pull
+
 
 class TriggerEffect:
     """One side's requested effect, as the DualSense describes it."""
@@ -532,7 +546,7 @@ class TriggerRelay:
                  weapon_mode=legacy.TRIGGER_MODE_RECOIL,
                  narrow_break=False, left_gain=1.0, general_left=None,
                  narrow_from_start=False, weapon_span=True,
-                 automatic_narrow=True):
+                 automatic_narrow=True, automatic_detect="rattle"):
         self.verbose = verbose
         self.writer = writer
         self.param_interval = param_interval
@@ -542,7 +556,9 @@ class TriggerRelay:
         self.narrow_from_start = narrow_from_start
         self.weapon_span = weapon_span
         self.automatic_narrow = automatic_narrow
+        self.automatic_detect = automatic_detect
         self.rattle_at = {}   # side -> when a 0x26 last arrived there
+        self.axis = {}        # side -> the pull as it was on the last frame
         self.left_gain = left_gain
         # Read 0x21 and 0x25 out of the DualSense's own fields rather than
         # letting Flydigi's pattern table guess at them. Switchable because
@@ -591,30 +607,58 @@ class TriggerRelay:
             return False
         return True
 
+    def note_axis(self, side, value):
+        """The current pull, every frame. Feeds the `held` detector."""
+        self.axis[side] = value
+
+    def _automatic(self, side):
+        """Is this side's 0x25 a re-arm during sustained fire?
+
+        Two signals, and they look at different things.
+
+        `rattle` asks the GAME: an automatic interleaves 0x26 with its break
+        every few seconds and a pistol never sends one. Measured and played.
+        It keys on Sony's own machine-gun effect rather than on one title's
+        byte patterns, but it still assumes the game uses it.
+
+        `held` asks the FINGER, and assumes nothing about the game: a break
+        arriving on a trigger that is already down is a re-arm mid-burst,
+        because that is what sustained fire IS. See HELD_AT.
+
+        `both` takes either signal. It cannot miss the first break of a
+        burst, which `rattle` always does, and it cannot be fooled by a
+        pistol shot taken from rest, which `held` cannot see.
+        """
+        how = self.automatic_detect
+        by_rattle = by_held = False
+        if how in ("rattle", "both"):
+            last = self.rattle_at.get(side)
+            by_rattle = (last is not None
+                         and time.monotonic() - last <= AUTOMATIC_WINDOW_S)
+        if how in ("held", "both"):
+            by_held = self.axis.get(side, 0) >= HELD_AT
+        return by_rattle or by_held
+
     def _span_for(self, side):
         """Should a 0x25 on this side be given the game's whole band?
 
-        Not if an automatic weapon is in hand. A pistol fires from a released
-        trigger and crosses the band once, so the span is right for it and
-        was chosen by feel. An automatic holds the trigger down and re-arms
-        its 0x25 several times a second, and the band then sits under a
-        finger already inside it: measured over real fire, the span had the
-        trigger bottomed out 54% of the time against 32% without it, and the
-        median pull sat at 91% against 74%. It was pushing the finger to the
-        floor, which is what "сильнее продавливается" described.
+        Not if it is a burst. A pistol fires from a released trigger and
+        crosses the band once, so the span is right for it and was chosen by
+        feel. An automatic holds the trigger down and re-arms its 0x25
+        several times a second, and the band then sits under a finger
+        already inside it: measured over real fire, the span had the trigger
+        bottomed out 54% of the time against 32% without it, and the median
+        pull sat at 91% against 74%. It was pushing the finger to the floor,
+        which is what "сильнее продавливается" described.
 
         A game sends the SAME 0x25 for both, so the weapon cannot be read off
-        that effect. What does tell them apart is the rattle beside it: an
-        automatic interleaves 0x26, a pistol never does. See AUTOMATIC_WINDOW_S.
+        that effect. See _automatic for the two ways round that.
         """
         if not self.weapon_span:
             return False
         if not self.automatic_narrow:
             return True
-        last = self.rattle_at.get(side)
-        if last is None:
-            return True
-        return (time.monotonic() - last) > AUTOMATIC_WINDOW_S
+        return not self._automatic(side)
 
     def handle(self, effects, left_motor=0):
         """Take in the effects of one DualSense output report; pump() sends."""
@@ -660,7 +704,12 @@ class TriggerRelay:
             mode, params = mapped
             packet = legacy.force_trigger_packet(SIDES[effect.side], mode,
                                                  params)
-            self._log("%r -> mode %d params %s" % (effect, mode, params))
+            # The pull at the instant the effect arrived is logged for every
+            # effect, not just a weapon: it is the evidence the `held`
+            # detector stands or falls on, and it cannot be recovered later.
+            self._log("%r -> mode %d params %s, trigger at %d%%"
+                      % (effect, mode, params,
+                         round(self.axis.get(effect.side, 0) / 2.55)))
             self.wanted[effect.side] = (mode, packet)
 
     def _change_allowed(self, side, now):

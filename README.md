@@ -290,7 +290,7 @@ by hand. Flags override it, so anything can be tried without editing.
 | `adaptive_triggers` | `ds5` only; translate the game's trigger effects onto the pad |
 | `trigger_translation` | `general` (default) reads the DualSense's own fields for effects 0x21 and 0x25; `flydigi` uses only their pattern table. See below |
 | `trigger_translation_left`, `trigger_left_gain` | the same choice, and a strength multiplier, for the left trigger alone; see below |
-| `trigger_weapon_mode`, `trigger_narrow_break`, `trigger_narrow_from_start`, `trigger_weapon_span`, `trigger_automatic_narrow` | five readings of a game's intent that can be switched over either table; see below |
+| `trigger_weapon_mode`, `trigger_narrow_break`, `trigger_narrow_from_start`, `trigger_weapon_span`, `trigger_automatic_narrow`, `trigger_automatic_detect` | readings of a game's intent that can be switched over either table; see below |
 | `trigger_param_interval_s` | how long an effect holds before a parameter change is sent on; see below |
 | `ds4_gyro_lsb_per_deg_s` | `ds4` backend only; see the note above |
 | `gyro_aim` | `off`, `stick` or `mouse` — aim with the gyroscope without Steam Input; see below |
@@ -848,14 +848,38 @@ by hand before either became a default. It touches `general` only, effect
 `0x25` only, mode 3 only; the `flydigi` table, `0x21`, `0x26` and everything
 else never see it, and one line turns it off.
 
-A strictly more general rule is possible and has not been tried: decide from
-the **finger** rather than from the game. A `0x25` arriving while the trigger
-is already held is a burst; one arriving while it is released is a single
-shot. That is the physical distinction itself, with no dependence on a game's
-choice of effects. The held state is already tracked for the HOLD lines. Note
-that an earlier use of held state — deferring writes under a finger — had to
-be removed because it froze an automatic's rattle; choosing parameters from
-it defers nothing and does not repeat that mistake.
+#### Asking the finger instead of the game
+
+There is a second signal, and it assumes nothing about the game at all. A
+`0x25` arriving while the trigger is **already down** is a re-arm during
+sustained fire, because that is what sustained fire is; one arriving on a
+released trigger is a weapon being readied or a shot about to be taken from
+rest. `trigger_automatic_detect` chooses which signal is used:
+
+| | asks | standing miss |
+|---|---|---|
+| `rattle` (default) | the game — a `0x26` within six seconds | the **first** break of a burst, which arrives before that burst's first rattle |
+| `held` | the finger — the pull at or past `HELD_AT`, a quarter of travel | a single shot whose effect lands while the finger is still down from the shot before |
+| `both` | either of the two | neither standing miss survives, but either one's false positive does |
+
+The two fail in opposite directions, which is the whole point of having both.
+`rattle` cannot see the start of a burst; `held` can. `held` cannot tell a
+deliberate single shot from a finger that has not come up yet; `rattle` can.
+
+`HELD_AT` is set at a quarter of the pull, well below where a firing finger
+lives — measured over real bursts, the 10th percentile of the pull sat at
+42–61% of travel, and between taps the trigger returns under 16%.
+
+The pull is now fed to the translation on every frame regardless of
+verbosity, since it decides which break a weapon effect becomes; a relay that
+only knew the axis while being watched would behave differently when watched.
+With `verbose` on, every effect line carries the pull at the instant the
+effect arrived — "trigger at 71%" — which is the evidence `held` stands on
+and cannot be recovered after the fact.
+
+An earlier use of held state — deferring *writes* under a finger — had to be
+removed because it froze an automatic's rattle. Choosing parameters from it
+defers nothing and does not repeat that mistake.
 
 No translated force reaches 255 at all (`FORCE_MAX`): at 255 the finger
 cannot pass, so nothing of the effect can be felt except the wall. Mode 4 is
@@ -869,19 +893,19 @@ as *value minus one*, so a stored `0` is force level **1 of 8** — the lightest
 it can ask for, not nothing. The old helper read the raw value as the level
 and turned a stored 0 into 3 of 255.
 
-### Four corrections you can switch over the table
+### Corrections you can switch over the table
 
 Each is a guess about a particular **game** rather than a fact about the pad,
 and each leaves the rest of Flydigi's table alone. The first two are off by
-default; the last two are on, and their rows below are what turning them off
-does.
+default; the rest are on, and their rows below are what changing them does.
 
 | setting | what it does |
 |---|---|
 | `trigger_weapon_mode: "race"` | a wide `0x25` becomes plain resistance instead of a break — for a game that drives a throttle or a brake with the weapon effect |
 | `trigger_narrow_break: true` | a one- or two-zone `0x21` becomes a break instead of Flydigi's `race [1, 1]`, light resistance from the start of the pull |
 | `trigger_weapon_span: false` | a `0x25` breaks at its **start** zone and its end zone is ignored — the behaviour before the band was measured, and what an automatic weapon wants |
-| `trigger_automatic_narrow: false` | stop telling an automatic from a pistol by the rattle beside its break, and give every `0x25` the span |
+| `trigger_automatic_narrow: false` | stop telling an automatic from a pistol at all, and give every `0x25` the span |
+| `trigger_automatic_detect` | how that telling-apart is done: `rattle` (default), `held` or `both` — see above |
 
 ### The left trigger, where the table throws the mask away
 
@@ -1073,9 +1097,11 @@ one other project that claims the Apex 4; it publishes no protocol notes.
   still an argument. `trigger_automatic_narrow: false` and
   `trigger_weapon_span: false` are the ways out, and
   `trigger_translation: "flydigi"` drops the whole general translation.
-- **Deciding from the finger instead of the game** would be more general
-  than the rattle rule and has not been tried: a `0x25` arriving on a held
-  trigger is a burst, one arriving on a released trigger is a single shot.
+- **`trigger_automatic_detect: "held"` and `"both"` are not played yet.**
+  The code and its checks are there and the reasoning is in the section
+  above, but only `rattle` has been judged in a game. `held` is the one that
+  owes nothing to a game's choice of effects, so if it holds up it is the
+  better default.
 - **Gyro axis signs** are settled on this machine (`-yaw,-pitch`, confirmed in
   a game, not on a test page) but they are one pad's. Check them once with
   `tools\aim-test.py` before trusting them on another.

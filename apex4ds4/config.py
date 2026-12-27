@@ -341,6 +341,33 @@ DEFAULTS = {
     # trigger_narrow_from_start. Turn it off to give every 0x25 the span.
     "trigger_automatic_narrow": True,
 
+    # HOW an automatic is recognised, when the setting above is on. The two
+    # signals look at different things and fail differently.
+    #
+    #   rattle  Ask the GAME. A 0x25 within six seconds of a 0x26 on the
+    #           same side is a burst. Measured and played: ten of thirteen
+    #           breaks classified as intended. It keys on Sony's own
+    #           machine-gun effect rather than on one title's byte patterns,
+    #           but it still assumes the game sends one. Its standing miss
+    #           is the FIRST break of a burst, which arrives before that
+    #           burst's first rattle.
+    #
+    #   held    Ask the FINGER, and assume nothing about the game: a break
+    #           arriving on a trigger that is already down is a re-arm
+    #           during sustained fire, because that is what sustained fire
+    #           is. Catches the first break of a burst, which `rattle`
+    #           cannot. Its own risk is the opposite one: a single shot
+    #           whose effect lands while the finger is still down from the
+    #           shot before. See HELD_AT in triggers.py.
+    #
+    #   both    Either signal is enough. Neither standing miss survives it,
+    #           and the cost is that either one's false positive does.
+    #
+    # Turn `verbose` on and read the "trigger at NN%" on each effect line to
+    # see what the finger was doing when a break arrived; that is the
+    # evidence `held` stands on.
+    "trigger_automatic_detect": "rattle",
+
     # Multiplies the strength of LEFT trigger effects only, whatever the
     # translation produced. A trim, not a fix: measured on the pad, Flydigi's
     # left strengths ARE told apart from one another -- 2 reads weak and 32
