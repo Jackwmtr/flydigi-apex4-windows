@@ -163,8 +163,23 @@ BREAK_BAND = 60
 # 7 of 255. Checked on a combination held out of the fit: 100+120 was
 # predicted at 153 and measured at 148.
 #
-# This is NOT the race law (1.383 * stroke - 54). Mode 3's stroke is its own
-# scale, which is why the two could never be read off one another.
+# That is where a break GIVES WAY. Where it begins to RESIST is the race law,
+# 1.383 * stroke - 54, the same one mode 1 obeys -- measured afterwards and
+# not guessed. An earlier note here said mode 3's stroke was its own scale and
+# could not be read off mode 1's; the bench below says otherwise.
+#
+# Both laws at once, on the right trigger, break strength 68:
+#
+#     stroke   36   70  117   76
+#     band     60   50   60  201
+#     resists   0   17   42   20   % of the pull  (race law)
+#     gives    20   35   60   60   % of the pull  (break law)
+#     felt     "срыв на 20, натяг короткий" / "35, подлиннее" /
+#              "60, сопротивление на срыве" / "все так как ты написал"
+#
+# So `stroke` places the START of the resistance and `band` stretches it
+# forward to the give-way. Both ends of a break can be aimed, which is what
+# makes _break_span possible.
 BREAK_STROKE_GAIN = 1.26
 BREAK_BAND_GAIN = 0.37
 BREAK_OFFSET = -17
@@ -268,6 +283,25 @@ def _break(zone, force, band=BREAK_BAND):
                                         band, force, 0, 0]
 
 
+def _break_span(first, last, force):
+    """A break resisting from zone `first` and giving way at zone `last`.
+
+    A DualSense weapon effect names both ends of a band, and the pad can hold
+    both: `stroke` sets where the resistance starts, by the race law, and the
+    band stretches it forward to the give-way.
+
+    The band is solved for, then handed to _break, which solves the stroke
+    back from it -- so the GIVE-WAY is what survives a clamp. That is the
+    right thing to lose last: on the bench the give-way point was what the
+    hand noticed, and a break whose resistance starts a little late still
+    breaks in the right place.
+    """
+    axis = 255.0 * last / ZONES
+    band = ((axis - BREAK_STROKE_GAIN * _stroke(first) - BREAK_OFFSET)
+            / BREAK_BAND_GAIN)
+    return _break(last, force, max(1, min(255, round(band))))
+
+
 def translate_general(type_, params, gain=FORCE_GAIN,
                       weapon_mode=legacy.TRIGGER_MODE_RECOIL,
                       narrow_break=False, narrow_from_start=False):
@@ -342,13 +376,19 @@ def translate_general(type_, params, gain=FORCE_GAIN,
         # so `first` IS the game's start zone and `last` IS its end, and p[2]
         # is a plain strength, not a packed row of ten.
         #
-        # `last` is then thrown away: the break goes at `first`. That is a
-        # deliberate gap, not an oversight. The one game measured here asks
-        # for zones 2-6; breaking at zone 2 gives way at 20% of the pull and
-        # was judged right by feel, and Flydigi's own table answers the same
-        # request with recoil [70, 50, 68], which the measured law puts at
-        # 35% -- neither of them zone 6. Handing the pad the whole band is
-        # worth a bench run before it is worth a line of code.
+        # BOTH ends are used. An earlier version broke at `first` and threw
+        # `last` away, which for the one game measured here -- zones 2-6 --
+        # gave way at 20% of the pull. That felt like a gun and was shipped,
+        # but it is not what was asked for. Four breaks were then put side by
+        # side on the bench against that same request:
+        #
+        #     [ 36,  60, 68]  gives way at 20%, short pull   (what shipped)
+        #     [ 70,  50, 68]  gives way at 35%               (Flydigi's own)
+        #     [117,  60, 68]  gives way at 60%, resistance only at the break
+        #     [ 76, 201, 68]  resists from 20%, gives way at 60%  <- the ask
+        #
+        # Every one landed where the laws predicted, and the last was chosen
+        # by feel over the first. See _break_span.
         #
         # Weapon is resistance that GIVES WAY -- a gun's break -- and mode 3
         # is where Flydigi send it. A game is free to use the effect for
@@ -356,7 +396,7 @@ def translate_general(type_, params, gain=FORCE_GAIN,
         # trigger_weapon_mode says so; a notch always does.
         narrow = last - first + 1 <= NARROW_ZONES
         if narrow or weapon_mode == legacy.TRIGGER_MODE_RECOIL:
-            return _break(first, BREAK_FORCE)
+            return _break_span(first, last, BREAK_FORCE)
         return legacy.TRIGGER_MODE_RACE, [_stroke(first), _force(p[2], gain),
                                           0, 0, 0]
     return None

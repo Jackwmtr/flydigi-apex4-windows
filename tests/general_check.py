@@ -122,7 +122,15 @@ check("an empty mask -> normal, not silence",
 print("\n== 0x25, the pistol ==")
 check("0x25 keeps its break by default (Flydigi agree)",
       T.translate_general(0x25, hexp("44 00 01 00 00 00")),
-      (RECOIL, [36, 60, 68, 0, 0]))
+      (RECOIL, [78, 194, 68, 0, 0]))
+# Both ends of the band are honoured, not just the start: zones 2-6 means
+# resist from 21% of the pull and give way at 60%, which is what the bench
+# chose over a break at 20%. The band carries the start, so it is long.
+check("both ends of a 0x25 band reach the pad",
+      T.translate_general(0x25, hexp("00 03 04")),      # zones 8-9
+      (RECOIL, [188, 26, 68, 0, 0]))
+check("a band wider than the pad can hold keeps its give-way",
+      T.translate_general(0x25, hexp("ff 03 04"))[1][1], 255)
 check("a wide 0x25 can be made plain resistance instead",
       T.translate_general(0x25, hexp("44 00 01 00 00 00"), 1.0, RACE),
       (RACE, [78, 11, 0, 0, 0]))

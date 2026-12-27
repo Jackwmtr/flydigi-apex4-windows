@@ -607,7 +607,7 @@ a start and a length — when it stops short.
 | zones 6–9, force 2 of 8 | race from 151, strength 20 |
 | the whole pull, force 1 of 8 | race from 41, strength 2 |
 | zone 7 only, force 1 | **a break** giving way at zone 7 |
-| `0x25` zones 2–6, force 2 | a break giving way at zone 2 |
+| `0x25` zones 2–6, force 2 | **a break** resisting from zone 2, giving way at zone 6 |
 
 The strengths are small on purpose: see the force scale below. A break always
 goes out at 68 — the game's force level is not mapped onto it, because mode 3
@@ -664,10 +664,10 @@ predicted at 153 and measured at 148.
 
 Three things follow:
 
-- **This is not the `race` law.** That one is `1.383 × stroke − 54`. Mode 3's
-  stroke is its own scale, which is why the two could never be read off one
-  another, and why an earlier attempt to do so put the break in the wrong
-  place on both sides.
+- **This law is for where a break *yields*, not where it starts to push.**
+  Those are two different points, and an earlier note here confused the
+  matter by claiming mode 3's stroke was a scale of its own that could not be
+  read off mode 1's. It can — see the next section.
 - **A break does reach the far end of the pull.** 140+60 gives way at 188 of
   255, three quarters down. The old note here said it stopped at the middle,
   and the code clamped every break to stroke 20 because of it. Both are gone:
@@ -681,7 +681,41 @@ Every break therefore goes out at Flydigi's own 68. At 200 it becomes a wall,
 stopping a quickly pulled finger before the give-way.
 
 A band under about 40 is passed unnoticed; Flydigi's own breaks run 36–200
-wide, and 60 is used here.
+wide, and 60 is the default here.
+
+#### Where a break starts to push, and why both ends can be aimed
+
+A DualSense `0x25` names **two** zones, the start and the end of a band. For a
+long time only the start was used and the break went there, which for the one
+game measured — zones 2–6 — gave way at 20% of the pull. It felt like a gun,
+so it shipped; it is still not what was asked for.
+
+Four breaks were then put side by side against that same request, applied
+straight to the pad, one per hand-advanced step:
+
+| sent | resists from | gives way at | felt |
+|---|---|---|---|
+| `recoil [36, 60, 68]` | 0% | **20%** | "срыв процентах на 20, натяг короткий" |
+| `recoil [70, 50, 68]` | 17% | **35%** | "срыв процентах на 35, натяг подлиннее" |
+| `recoil [117, 60, 68]` | 42% | **60%** | "срыв на 60, сопротивление ближе к срыву — на срыве" |
+| `recoil [76, 201, 68]` | 20% | **60%** | "всё так, как ты написал" |
+
+The first is what shipped, the second is Flydigi's own answer to that request,
+the third puts the break at the end zone, and the fourth spans the band the
+game actually asked for. Every one landed where the two laws predicted,
+including the predicted *start* — which is the result that matters:
+
+> **`stroke` sets where a break begins to resist, by the `race` law
+> `1.383 × stroke − 54`. `band` stretches that resistance forward to the
+> give-way, by the law above.** Both ends of a break can be aimed at once.
+
+So the whole band now reaches the pad. The band is solved for first, then the
+stroke is solved back from it, which means a clamp costs the *start* and never
+the give-way — the point the hand actually noticed on the bench. A request for
+all ten zones runs the band past 255 and so begins late, at 44% rather than 0,
+but still yields where it was told to.
+
+The fourth was chosen over the first by feel, in a direct A/B.
 
 No translated force reaches 255 at all (`FORCE_MAX`): at 255 the finger
 cannot pass, so nothing of the effect can be felt except the wall. Mode 4 is
@@ -888,12 +922,12 @@ one other project that claims the Apex 4; it publishes no protocol notes.
 
 ## Still open
 
-- **The end zone of a `0x25` is thrown away.** The effect describes a band,
-  start to end, and `general` breaks at the start. The game measured here
-  asks for zones 2-6: the break lands at 20% of the pull, Flydigi's own table
-  answers the same request with a break at 35%, and neither is zone 6. All
-  three are defensible and two were judged good by feel. Handing the pad the
-  whole band is a bench run away.
+- **The new `0x25` span is bench-measured, not game-measured.** The four
+  breaks above were judged on the pad in the hand; the one that won has not
+  yet been fired at anything. If a gun turns out to feel slow to break in a
+  game, the nearest fallbacks are `trigger_translation: "flydigi"`, whose own
+  answer breaks at 35%, and `trigger_weapon_mode: "race"`, which drops the
+  break entirely and leaves resistance from the start zone.
 - **Gyro axis signs** are settled on this machine (`-yaw,-pitch`, confirmed in
   a game, not on a test page) but they are one pad's. Check them once with
   `tools\aim-test.py` before trusting them on another.
