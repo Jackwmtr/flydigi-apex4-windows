@@ -79,11 +79,22 @@ SIGNIFICANT = 0.25             # relative change that earns PARAM_FAST_S
 # there is worse than clearing one that was never set. Ours, not Flydigi's.
 DS5_EFFECT_NONE = 0x00
 
-# Three DualSense effects Flydigi's table has no entry for. These mappings are
-# ours: the DualSense layout is the well-known one (a 10-bit zone mask over the
-# pull in bytes 0-1, forces packed three bits each as value-1), and each is
-# aimed at the Apex 4 mode that feels closest -- not a translation Flydigi
-# vouched for.
+# Three DualSense effects Flydigi's table has no entry for. The LAYOUTS below
+# are not guesses: they are what Nielk1's TriggerEffectGenerator writes (MIT,
+# gist 6d54cc2c00d2201ccb8c2720ad7538db), the reference public decoding of the
+# DualSense effect buffer. Which Apex 4 mode each one should land on is still
+# ours, by feel, and not a translation Flydigi vouched for.
+#
+#   0x22 bow        p[0:2] = (1<<start)|(1<<end); p[2] bits 0-2 strength-1,
+#                   bits 3-5 snapForce-1
+#   0x23 galloping  p[0:2] = (1<<start)|(1<<end); p[2] bits 0-2 secondFoot,
+#                   bits 3-5 firstFoot; p[3] frequency
+#   0x27 machine    p[0:2] = (1<<start)|(1<<end); p[2] bits 0-2 amplitudeA,
+#                   bits 3-5 amplitudeB; p[3] frequency, p[4] period
+#
+# Note what these three share with 0x25 and NOT with 0x21: the mask carries
+# exactly two bits, the ends of the band, rather than a run of set zones. Both
+# shapes read the same through _zones, which is why translate_extra works.
 DS5_EFFECT_BOW = 0x22          # resist from start to end zone, then snap
 DS5_EFFECT_GALLOPING = 0x23    # two-beat pulse at a frequency
 DS5_EFFECT_MACHINE = 0x27      # alternating amplitudes at a frequency
@@ -197,7 +208,13 @@ class TriggerEffect:
 
 
 def _zones(p):
-    """(first, last) zone index of a DualSense zone mask, or None if empty."""
+    """(first, last) zone index of a DualSense zone mask, or None if empty.
+
+    The mask comes in two shapes, and this reads both. 0x21 and 0x26 set a RUN
+    of bits, every zone the effect covers; 0x22, 0x23, 0x25 and 0x27 set just
+    TWO, `(1 << start) | (1 << end)`. Either way the lowest bit is where the
+    band begins and the highest is where it ends, which is all a caller wants.
+    """
     mask = (p[0] | (p[1] << 8)) & 0x3FF
     if not mask:
         return None
@@ -318,6 +335,21 @@ def translate_general(type_, params, gain=FORCE_GAIN,
         if zones is None:
             return None
         first, last = zones
+        # Reading these two bytes as a zone mask was a guess here once; it is
+        # not any more. Nielk1's generator writes 0x25 as
+        #     startAndStopZones = (1 << startPosition) | (1 << endPosition)
+        #     p[0] = low byte, p[1] = high byte, p[2] = strength - 1
+        # so `first` IS the game's start zone and `last` IS its end, and p[2]
+        # is a plain strength, not a packed row of ten.
+        #
+        # `last` is then thrown away: the break goes at `first`. That is a
+        # deliberate gap, not an oversight. The one game measured here asks
+        # for zones 2-6; breaking at zone 2 gives way at 20% of the pull and
+        # was judged right by feel, and Flydigi's own table answers the same
+        # request with recoil [70, 50, 68], which the measured law puts at
+        # 35% -- neither of them zone 6. Handing the pad the whole band is
+        # worth a bench run before it is worth a line of code.
+        #
         # Weapon is resistance that GIVES WAY -- a gun's break -- and mode 3
         # is where Flydigi send it. A game is free to use the effect for
         # something that is not a gun, so a wide band becomes a break only if

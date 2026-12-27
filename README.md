@@ -835,8 +835,65 @@ harm: that automatic weapon alternates its two effects *with the trigger held
 down*, which is precisely the case the rule froze. The gun lost its rattle and
 became one long break.
 
+### What public sources confirm, and what they do not
+
+Everything above was measured on this pad before anyone went looking for
+documentation. Afterwards three public sources were read against it. Two of
+them settle questions this project had left open; none of them contradicts a
+measurement made here.
+
+**[Nielk1's `TriggerEffectGenerator`](https://gist.github.com/Nielk1/6d54cc2c00d2201ccb8c2720ad7538db)
+(MIT)** is the reference decoding of the DualSense effect buffer, and it
+settles the layout of every type this project touches:
+
+| type | bytes after the type byte |
+|---|---|
+| `0x21` feedback | a **run** of zone bits in p[0:2], then ten 3-bit forces as `value-1` packed across p[2:6] |
+| `0x25` weapon | **two** zone bits, `(1 << start) \| (1 << end)`; p[2] = `strength - 1` |
+| `0x26` vibration | a run of zone bits, ten 3-bit amplitudes across p[2:6], **frequency in p[8]** |
+| `0x22` bow | two zone bits; p[2] bits 0-2 `strength-1`, bits 3-5 `snapForce-1` |
+| `0x23` galloping | two zone bits; p[2] bits 0-2 `secondFoot`, bits 3-5 `firstFoot`; p[3] frequency |
+| `0x27` machine | two zone bits; p[2] bits 0-2 `amplitudeA`, bits 3-5 `amplitudeB`; p[3] frequency, p[4] period |
+| `0x05` off | all zeros. `0x00` is not a DualSense effect type at all |
+
+Three things follow. The `general` translation's reading of `0x25` — the two
+bytes as a zone mask — was a guess when it was written and is now confirmed:
+the game's `0x25 44 00 01` really does mean *resist from zone 2 to zone 6,
+strength 2 of 8*. The frequency this project pulls out of `p[8]` for `0x26`
+is the right byte. And the mappings for bow, galloping and machine, which
+this README called guesses, are guesses only about **which pad mode suits
+them** — the fields they read are the right fields.
+
+**[openflydigi's `PROTOCOL.md`](https://github.com/mkaliaha/openflydigi/blob/main/PROTOCOL.md)
+(CC0-1.0)** names the trigger-mode parameters: `matchStroke` is the trailing
+byte this project always sends as 0, mode 5 is unidentified there too, and
+`side = 3` ("both") is ignored by the pad, which is why effects go out one
+side at a time here. It also records that Space Station's own travel sliders
+stop at 192 — the pad accepts more, and 224 was measured here to engage at
+252 of 255. It documents the Apex 5, not the Apex 4.
+
+**[SDL's `SDL_hidapi_flydigi.c`](https://github.com/libsdl-org/SDL/blob/main/src/joystick/hidapi/SDL_hidapi_flydigi.c)
+(zlib)** independently agrees with this project's input-report offsets, byte
+for byte: sticks at 17/19/21/22, triggers at **23 and 24**, gyro at 26, 18/20
+and 29/30, accelerometer at 11, 13 and 15. It identifies the Apex 4 by device
+id **84**, as `legacy.py` does. It has nothing on force triggers: SDL drives
+the vibration motors only, and even trigger rumble it enables just for the
+Vader 4 Pro and 5 Pro.
+
+What none of them has is a byte-level description of the Apex 4's own force
+trigger. The `[5, 160, 1, applyFlag, side, mode, p1..p5]` framing, the stroke
+and break laws, and the force scale are still this project's own measurements.
+[ApexSenseBridge](https://github.com/ReynArts/ApexSenseBridge) (MIT) is the
+one other project that claims the Apex 4; it publishes no protocol notes.
+
 ## Still open
 
+- **The end zone of a `0x25` is thrown away.** The effect describes a band,
+  start to end, and `general` breaks at the start. The game measured here
+  asks for zones 2-6: the break lands at 20% of the pull, Flydigi's own table
+  answers the same request with a break at 35%, and neither is zone 6. All
+  three are defensible and two were judged good by feel. Handing the pad the
+  whole band is a bench run away.
 - **Gyro axis signs** are settled on this machine (`-yaw,-pitch`, confirmed in
   a game, not on a test page) but they are one pad's. Check them once with
   `tools\aim-test.py` before trusting them on another.
@@ -857,4 +914,11 @@ The protocol work, the calibration constants and the method are from
 which in turn vendors from [openflydigi](https://github.com/mkaliaha/openflydigi).
 The DualSense path rests on [VIIPER](https://github.com/Alia5/VIIPER) by Peter
 Repukat (GPL-3.0) and [usbip-win2](https://github.com/vadimgrn/usbip-win2) by
-Vadym Hrynchyshyn. MIT, as the Linux project is.
+Vadym Hrynchyshyn.
+
+No code is taken from them, but three public sources were read against this
+project's measurements and are credited above: John "Nielk1" Klein's
+[`TriggerEffectGenerator`](https://gist.github.com/Nielk1/6d54cc2c00d2201ccb8c2720ad7538db)
+(MIT), [openflydigi](https://github.com/mkaliaha/openflydigi)'s `PROTOCOL.md`
+(CC0-1.0) and [SDL](https://github.com/libsdl-org/SDL)'s Flydigi driver
+(zlib). MIT, as the Linux project is.

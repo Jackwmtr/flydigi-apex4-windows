@@ -59,7 +59,9 @@ DEVICE_TYPE_APEX4 = 84
 # "onlyPreview": the effect engages and the profile in flash is left alone.
 #
 # Modes are Flydigi's AdapterTriggerType: 0 normal, 1 race, 2 sniper,
-# 3 recoil, 4 lock, 5 vibration. stroke is on a 0..192 travel scale.
+# 3 recoil, 4 lock, 5 vibration. stroke is on a 0..192 travel scale -- that is
+# the range Space Station's own sliders cover; the pad accepts more, and 224
+# was measured here to engage at 252 of 255.
 #
 # The enum names are not what the modes DO, and Flydigi's own UI labels for 2
 # and 3 are crossed against them. What each one is, measured:
@@ -68,9 +70,18 @@ DEVICE_TYPE_APEX4 = 84
 #   2 sniper  a VIBRATION past `stroke` -- a rattle. Frequency 10 felt like a
 #             machine gun, 30 like a buzz. This is the machine-gun effect.
 #   3 recoil  a band of resistance that GIVES WAY once -- a gun's break, not a
-#             kick. The break cannot be pushed much past the middle of the
-#             pull whatever stroke + recoilStroke ask for.
+#             kick. It reaches the whole pull: 140 + 60 was measured to give
+#             way at 188 of 255. An earlier note here claimed the break could
+#             not be pushed past the middle, and that was simply wrong.
 #   4 lock    a hard stop, and the reported axis stops with it.
+#   5         never sent by Flydigi's own software and not identified here.
+#
+# Parameter names per mode, from openflydigi's PROTOCOL.md (CC0-1.0):
+#
+#   1 race    stroke, resistance, matchStroke
+#   2 sniper  stroke, pressureLevel, strength, frequency, matchStroke
+#   3 recoil  stroke, recoilStroke, strength, 0, matchStroke
+#   4 lock    stroke, strength (255 in every call Flydigi makes), matchStroke
 CMD_FORCE_TRIGGER = 160
 SIDE_LEFT, SIDE_RIGHT = 1, 2
 TRIGGER_MODE_NORMAL, TRIGGER_MODE_RACE = 0, 1
