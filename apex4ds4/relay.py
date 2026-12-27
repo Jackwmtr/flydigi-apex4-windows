@@ -651,6 +651,8 @@ class Relay:
                                                     False)),
                 narrow_from_start=bool(self.settings.get(
                     "trigger_narrow_from_start", True)),
+                weapon_span=bool(self.settings.get("trigger_weapon_span",
+                                                   True)),
                 left_gain=float(self.settings.get("trigger_left_gain", 1.0)),
                 param_interval=float(self.settings.get(
                     "trigger_param_interval_s",

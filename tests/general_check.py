@@ -131,6 +131,12 @@ check("both ends of a 0x25 band reach the pad",
       (RECOIL, [188, 26, 68, 0, 0]))
 check("a band wider than the pad can hold keeps its give-way",
       T.translate_general(0x25, hexp("ff 03 04"))[1][1], 255)
+check("weapon_span off brings the old break at the start zone back",
+      T.translate_general(0x25, hexp("44 00 01 00 00 00"), 1.0, RECOIL,
+                          False, False, False),
+      (RECOIL, [36, 60, 68, 0, 0]))
+check("the setting reaches the relay",
+      T.TriggerRelay(weapon_span=False).weapon_span, False)
 check("a wide 0x25 can be made plain resistance instead",
       T.translate_general(0x25, hexp("44 00 01 00 00 00"), 1.0, RACE),
       (RACE, [78, 11, 0, 0, 0]))

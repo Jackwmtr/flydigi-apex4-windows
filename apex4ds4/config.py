@@ -291,6 +291,29 @@ DEFAULTS = {
     # break wins.
     "trigger_narrow_from_start": True,
 
+    # `general` only. A DualSense "weapon" (0x25) names two zones, the start
+    # and the end of a band. On, the pad is given both: resistance from the
+    # start zone, giving way at the end one. Off, the break goes at the START
+    # zone and the end is ignored, which is what this project did until the
+    # band was measured.
+    #
+    # Measured on the pad, against one game's request for zones 2-6:
+    #
+    #   on    recoil [78, 194, 68]   resists from 21%, gives way at 60%
+    #   off   recoil [36,  60, 68]   resists from  0%, gives way at 20%
+    #
+    # On by default: in a direct A/B on the bench the span was preferred, and
+    # it is also what the game actually asked for.
+    #
+    # There is a reason to doubt it for AUTOMATIC weapons, and it is not
+    # settled. A pistol fires from a released trigger, so the band is crossed
+    # once, cleanly. An automatic holds the trigger down and re-arms its 0x25
+    # several times a second, which puts a fresh band under a finger that is
+    # already sitting inside it; the span covers 21-60% of the pull, where a
+    # firing finger tends to be, and the narrow one does not. If an automatic
+    # reads as mushy or slow to respond, turn this off and compare.
+    "trigger_weapon_span": True,
+
     # Multiplies the strength of LEFT trigger effects only, whatever the
     # translation produced. A trim, not a fix: measured on the pad, Flydigi's
     # left strengths ARE told apart from one another -- 2 reads weak and 32

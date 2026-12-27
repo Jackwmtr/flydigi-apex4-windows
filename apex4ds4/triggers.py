@@ -304,7 +304,8 @@ def _break_span(first, last, force):
 
 def translate_general(type_, params, gain=FORCE_GAIN,
                       weapon_mode=legacy.TRIGGER_MODE_RECOIL,
-                      narrow_break=False, narrow_from_start=False):
+                      narrow_break=False, narrow_from_start=False,
+                      weapon_span=True):
     """(mode, params[5]) read out of the DualSense's own layout.
 
     Flydigi's table is a pattern matcher for byte sequences particular games
@@ -390,12 +391,20 @@ def translate_general(type_, params, gain=FORCE_GAIN,
         # Every one landed where the laws predicted, and the last was chosen
         # by feel over the first. See _break_span.
         #
+        # That choice was made on a PISTOL, which fires from a released
+        # trigger. An automatic holds the trigger down and re-arms its 0x25
+        # several times a second, so the band sits under a finger that is
+        # already inside it -- a different question, and the reason the old
+        # behaviour is still one setting away: see trigger_weapon_span.
+        #
         # Weapon is resistance that GIVES WAY -- a gun's break -- and mode 3
         # is where Flydigi send it. A game is free to use the effect for
         # something that is not a gun, so a wide band becomes a break only if
         # trigger_weapon_mode says so; a notch always does.
         narrow = last - first + 1 <= NARROW_ZONES
         if narrow or weapon_mode == legacy.TRIGGER_MODE_RECOIL:
+            if not weapon_span:
+                return _break(first, BREAK_FORCE)
             return _break_span(first, last, BREAK_FORCE)
         return legacy.TRIGGER_MODE_RACE, [_stroke(first), _force(p[2], gain),
                                           0, 0, 0]
@@ -508,7 +517,7 @@ class TriggerRelay:
                  force_gain=FORCE_GAIN,
                  weapon_mode=legacy.TRIGGER_MODE_RECOIL,
                  narrow_break=False, left_gain=1.0, general_left=None,
-                 narrow_from_start=False):
+                 narrow_from_start=False, weapon_span=True):
         self.verbose = verbose
         self.writer = writer
         self.param_interval = param_interval
@@ -516,6 +525,7 @@ class TriggerRelay:
         self.weapon_mode = weapon_mode
         self.narrow_break = narrow_break
         self.narrow_from_start = narrow_from_start
+        self.weapon_span = weapon_span
         self.left_gain = left_gain
         # Read 0x21 and 0x25 out of the DualSense's own fields rather than
         # letting Flydigi's pattern table guess at them. Switchable because
@@ -582,7 +592,8 @@ class TriggerRelay:
                                                self.force_gain,
                                                self.weapon_mode,
                                                self.narrow_break,
-                                               self.narrow_from_start)
+                                               self.narrow_from_start,
+                                               self.weapon_span)
                 if mapped is None:
                     mapped = translate_ds5(effect.side, effect.type,
                                            effect.params, left_motor)

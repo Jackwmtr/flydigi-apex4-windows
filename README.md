@@ -290,7 +290,7 @@ by hand. Flags override it, so anything can be tried without editing.
 | `adaptive_triggers` | `ds5` only; translate the game's trigger effects onto the pad |
 | `trigger_translation` | `general` (default) reads the DualSense's own fields for effects 0x21 and 0x25; `flydigi` uses only their pattern table. See below |
 | `trigger_translation_left`, `trigger_left_gain` | the same choice, and a strength multiplier, for the left trigger alone; see below |
-| `trigger_weapon_mode`, `trigger_narrow_break`, `trigger_narrow_from_start` | three readings of a game's intent that can be switched over either table; see below |
+| `trigger_weapon_mode`, `trigger_narrow_break`, `trigger_narrow_from_start`, `trigger_weapon_span` | four readings of a game's intent that can be switched over either table; see below |
 | `trigger_param_interval_s` | how long an effect holds before a parameter change is sent on; see below |
 | `ds4_gyro_lsb_per_deg_s` | `ds4` backend only; see the note above |
 | `gyro_aim` | `off`, `stick` or `mouse` — aim with the gyroscope without Steam Input; see below |
@@ -717,6 +717,24 @@ but still yields where it was told to.
 
 The fourth was chosen over the first by feel, in a direct A/B.
 
+**That A/B was a pistol, and a pistol is the easy case.** It fires from a
+released trigger, so the band is crossed once, cleanly, and the break is the
+whole sensation. An automatic is a different problem: it holds the trigger
+down and alternates `0x26`, the pad's rattle, with `0x25`, re-arming the break
+several times a second. The rattle is untouched by any of this — `0x26` goes
+through Flydigi's table under both translations and comes out identical. What
+changed is the other half, and it changed in the worst place for a held
+trigger: the span covers 21–60% of the pull, which is about where a firing
+finger sits, while the old narrow break sat at 0–20%, above it and therefore
+invisible. A fresh band arriving under a finger already inside it is pushed
+through rather than broken.
+
+That is a hypothesis, not a measurement. It is consistent with the first
+report from a game — "неплотно, сильнее продавливается и не так отзывчиво",
+with the reporter's own "но это неточно" — and it predicts something
+checkable: that the analogue axis during sustained fire sits inside 21–60%.
+`trigger_weapon_span: false` restores the narrow break for the comparison.
+
 No translated force reaches 255 at all (`FORCE_MAX`): at 255 the finger
 cannot pass, so nothing of the effect can be felt except the wall. Mode 4 is
 the mode for a hard stop, and a game that wants one asks for it.
@@ -729,15 +747,17 @@ as *value minus one*, so a stored `0` is force level **1 of 8** — the lightest
 it can ask for, not nothing. The old helper read the raw value as the level
 and turned a stored 0 into 3 of 255.
 
-### Two corrections you can switch on over the table
+### Three corrections you can switch over the table
 
-Both are off by default, both are guesses about a particular **game** rather
-than facts about the pad, and both leave the rest of Flydigi's table alone.
+Each is a guess about a particular **game** rather than a fact about the pad,
+and each leaves the rest of Flydigi's table alone. The first two are off by
+default; the third is on, and the row below is what turning it off does.
 
 | setting | what it does |
 |---|---|
 | `trigger_weapon_mode: "race"` | a wide `0x25` becomes plain resistance instead of a break — for a game that drives a throttle or a brake with the weapon effect |
 | `trigger_narrow_break: true` | a one- or two-zone `0x21` becomes a break instead of Flydigi's `race [1, 1]`, light resistance from the start of the pull |
+| `trigger_weapon_span: false` | a `0x25` breaks at its **start** zone and its end zone is ignored — the behaviour before the band was measured, and the first thing to try if an automatic weapon reads mushy |
 
 ### The left trigger, where the table throws the mask away
 
